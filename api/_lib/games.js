@@ -55,10 +55,24 @@ function capRow(capData, weekStart) {
   if (!isFinite(days) || days < 0) return null;
   return capData.weeks[Math.floor(days / 7)] || null;
 }
-function capFor(capData, weekStart) {
+// A fantasy week that spans more than one row (the NBA Cup week, the All-Star break) gets the
+// first row's cap plus whatever the later rows it covers set; a later row left empty adds
+// nothing (the All-Star "35 across both" lives on the first row, its second half is blank).
+function capFor(capData, weekStart, weekEnd) {
   const r = capRow(capData, weekStart);
   const set = r && r.set != null && r.set !== "" && Number(r.set) > 0;
-  return { cap: set ? Number(r.set) : 30, set: !!set, locked: !!(set && r.locked), note: (r && r.note) || "" };
+  let cap = set ? Number(r.set) : 30, locked = !!(set && r.locked), rows = 1;
+  const notes = r && r.note ? [r.note] : [];
+  if (r && weekEnd && capData && capData.start) {
+    const i0 = Math.floor((Date.parse(weekStart + "T12:00:00Z") - Date.parse(capData.start + "T12:00:00Z")) / 864e5 / 7);
+    const i1 = Math.floor((Date.parse(weekEnd + "T12:00:00Z") - Date.parse(capData.start + "T12:00:00Z")) / 864e5 / 7);
+    for (let i = i0 + 1; i <= i1; i++) {
+      const x = capData.weeks[i]; if (!x) continue; rows++;
+      if (x.set != null && x.set !== "" && Number(x.set) > 0) { cap += Number(x.set); locked = locked && !!x.locked; }
+      if (x.note) notes.push(x.note);
+    }
+  }
+  return { cap: cap, set: !!set, locked: locked, note: notes.join(" · "), rows: rows };
 }
 
 async function pages(supa, table, q) {
@@ -83,7 +97,7 @@ async function season(supa) {
   const weeks = [];
   for (let w = sw; w <= ew; w++) {
     const r = wd[w]; if (!r) continue;
-    const c = capFor(capData, r[0]);
+    const c = capFor(capData, r[0], r[1]);
     weeks.push({ w: w, start: r[0], end: r[1], cap: c.cap, set: c.set, locked: c.locked, note: c.note,
       state: w < cur ? "done" : (w === cur ? "live" : "ahead") });
   }

@@ -71,6 +71,10 @@ async function snapshot(req, res) {
     const meta = await yahoo.leagueMeta();
     const prev = await supa.one("league_meta", "select=weeks&id=eq.current");
     const weeks = Object.assign({}, (prev && prev.weeks) || {});
+    // the whole season's calendar from Yahoo (so a two-week week is known before it arrives),
+    // then this week from its scoreboard, which wins
+    try { const gw = await yahoo.gameWeeks(); Object.keys(gw).forEach((w) => { if (Number(w) >= (Number(meta.start_week) || 1) && Number(w) <= (Number(meta.end_week) || 99)) weeks[w] = gw[w]; }); }
+    catch (e) { out.notes.push("Yahoo game weeks: " + (e.message || e)); }
     const wd = await yahoo.weekDates(meta.current_week);
     if (wd) weeks[meta.current_week] = wd;
     await supa.upsert("league_meta", Object.assign({ id: "current", weeks: weeks, updated_at: new Date().toISOString() }, meta), "id");

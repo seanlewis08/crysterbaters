@@ -7549,7 +7549,11 @@ var Yahoo=(function(){
     /* the row the week's first day falls in (Monday–Sunday rows from CAP.start), so the All-Star double week doesn't shift the rest */
     try{ var ms=d&&d.matchup&&d.matchup.start, w=null;
       if(CAP&&CAP.weeks){ if(ms&&CAP.start){ var di=Math.round((parseYmd(ms)-parseYmd(CAP.start))/86400000); if(di>=0) w=CAP.weeks[Math.floor(di/7)]; } else w=CAP.weeks[week-1]; }
-      if(w&&w.set!=null&&w.set!==""){ out.cap=Number(w.set)||30; out.set=true; out.locked=!!w.locked; } }catch(e){}
+      if(w&&w.set!=null&&w.set!==""){ out.cap=Number(w.set)||30; out.set=true; out.locked=!!w.locked; }
+      /* a week Yahoo runs over two (the NBA Cup week, the All-Star break) adds the later rows it covers; a blank later row adds nothing */
+      var me=d&&d.matchup&&d.matchup.end;
+      if(w&&ms&&me&&CAP.start){ var i0=Math.floor(Math.round((parseYmd(ms)-parseYmd(CAP.start))/86400000)/7), i1=Math.floor(Math.round((parseYmd(me)-parseYmd(CAP.start))/86400000)/7);
+        for(var i=i0+1;i<=i1;i++){ var x=CAP.weeks[i]; if(x&&x.set!=null&&x.set!==""&&Number(x.set)>0){ out.cap+=Number(x.set); out.locked=out.locked&&!!x.locked; } } } }catch(e){}
     return out;
   }
   function staleNote(d, ci){

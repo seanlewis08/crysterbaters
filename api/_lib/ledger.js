@@ -44,21 +44,26 @@ function etDate(d) {
 function addDays(ymd, n) { const d = new Date(ymd + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 
 // Yahoo weeks: week 1 runs from opening day to the following Sunday, every later
-// week Monday–Sunday. Returns {week: [start, end]} for start_week..end_week.
+// week Monday–Sunday — except the ones Yahoo stretches over two (the NBA Cup week, the
+// All-Star break). Returns {week: [start, end]} for start_week..end_week. Yahoo's own dates,
+// when a run has stored them (meta.weeks: every week from the game's calendar, or at least
+// each week as it comes up), win; a week we don't hold starts the day after the one before
+// it, so a two-week week pushes every later one back instead of overlapping it.
 function weekDates(meta) {
   const out = {};
   if (!meta || !meta.start_date) return out;
   const s0 = new Date(meta.start_date + "T12:00:00Z");
   const sun1 = new Date(s0); sun1.setUTCDate(sun1.getUTCDate() + ((7 - sun1.getUTCDay()) % 7));
   const sw = Number(meta.start_week) || 1, ew = Math.max(Number(meta.end_week) || sw, sw);
+  const known = (meta && meta.weeks) || {};
   for (let w = sw; w <= ew; w++) {
+    const v = known[w];
+    if (Array.isArray(v) && v.length === 2) { out[w] = v; continue; }
     if (w <= 1) { out[w] = [s0.toISOString().slice(0, 10), sun1.toISOString().slice(0, 10)]; continue; }
-    const a = new Date(sun1); a.setUTCDate(a.getUTCDate() + 1 + 7 * (w - 2));
-    const b = new Date(a); b.setUTCDate(b.getUTCDate() + 6);
-    out[w] = [a.toISOString().slice(0, 10), b.toISOString().slice(0, 10)];
+    const prev = out[w - 1];
+    const a = prev ? addDays(prev[1], 1) : addDays(sun1.toISOString().slice(0, 10), 1 + 7 * (w - 2));
+    out[w] = [a, addDays(a, 6)];
   }
-  // Yahoo's own week dates, when a run has stored them, win over the derivation
-  Object.keys((meta && meta.weeks) || {}).forEach((w) => { const v = meta.weeks[w]; if (Array.isArray(v) && v.length === 2) out[w] = v; });
   return out;
 }
 function weekOf(meta, ymd) {

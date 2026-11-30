@@ -121,6 +121,18 @@ async function leagueMeta() {
   };
 }
 
+// Every week of the season from Yahoo's game calendar: {week: [start, end]} (the NBA Cup and
+// All-Star weeks run two weeks). {} when Yahoo won't say.
+async function gameWeeks() {
+  const at = await accessToken();
+  const g = L.fold((await L.yahoo({ at }, "/game/nba/game_weeks")).fantasy_content.game);
+  const out = {};
+  list(g.game_weeks).map((x) => x.game_week || x).forEach((w) => {
+    if (w && w.week != null && /^\d{4}-\d{2}-\d{2}$/.test(w.start || "") && /^\d{4}-\d{2}-\d{2}$/.test(w.end || "")) out[String(w.week)] = [w.start, w.end];
+  });
+  return out;
+}
+
 // Yahoo's own dates for one week, from the scoreboard: [start, end] or null.
 async function weekDates(week) {
   const at = await accessToken();
@@ -284,4 +296,4 @@ async function teamName(teamId) {
   return s ? s.name : teamId;
 }
 
-module.exports = { leagueTeams, leagueRosters, mappedTeams, linkChoices, teamName, leagueMeta, weekDates, leagueRostersOn, scoreboard, statCategories, rosterSlots, playersElig, eligOf, standings, draftResults, draftAnalysis, _reset: () => { cached = null; draftCache = null; adpCache = null; } };
+module.exports = { leagueTeams, leagueRosters, mappedTeams, linkChoices, teamName, leagueMeta, weekDates, gameWeeks, leagueRostersOn, scoreboard, statCategories, rosterSlots, playersElig, eligOf, standings, draftResults, draftAnalysis, _reset: () => { cached = null; draftCache = null; adpCache = null; } };
