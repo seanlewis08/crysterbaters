@@ -3802,7 +3802,9 @@ function capSave(){
   }
 }
 function capNote(msg,color){ var el=document.getElementById("cmsg"); if(el){ el.style.color=color||"var(--muted)"; el.textContent=msg; } }
+var CAP_LOCKED=false;
 function capLock(locked){
+  CAP_LOCKED=!!locked;
   Array.prototype.forEach.call(document.querySelectorAll("#v-cap .capin, #cstart, #cweeks, #cfetch, #creset"),function(el){ el.disabled=!!locked; });
 }
 
@@ -3821,30 +3823,73 @@ function weekDates(i){
   var f=function(d){ return d.toLocaleDateString(undefined,{month:"short",day:"numeric"}); };
   return f(a)+" – "+f(b);
 }
+/* Fantasy weeks from Yahoo's calendar. The table underneath stays a run of Monday–Sunday NBA weeks
+   (that's what Count NBA games tallies), but a fantasy week Yahoo runs over two NBA weeks (the NBA Cup
+   week, the All-Star break) shows as one row: games added up, one cap. That cap lives on the first NBA
+   week; the later ones are left blank, which is how the team pages and the Games Log sum it. */
+var CAP_FW=null;
+function capIdx(d){ return Math.floor(Math.round((parseYmd(d)-parseYmd(CAP.start))/86400000)/7); }
+function capGroups(){
+  var n=CAP.weeks.length, out=[], used={}, last=-1;
+  if(CAP_FW&&CAP_FW.length&&CAP.start){
+    CAP_FW.forEach(function(fw){
+      var i0=Math.max(capIdx(fw.start),last+1,0), i1=Math.min(capIdx(fw.end),n-1);
+      if(i0>i1) return;
+      out.push({fw:fw.w,start:fw.start,end:fw.end,i0:i0,i1:i1}); last=i1;
+      for(var i=i0;i<=i1;i++) used[i]=1;
+    });
+  }
+  for(var i=0;i<n;i++) if(!used[i]) out.push({fw:null,i0:i,i1:i});
+  return out.sort(function(x,y){ return x.i0-y.i0; });
+}
+function capRange(g){ return CAP.weeks.slice(g.i0,g.i1+1); }
+function fmtMd(s){ return parseYmd(s).toLocaleDateString(undefined,{month:"short",day:"numeric"}); }
 function renderCap(){
   var normal=parseFloat(nEl2.value)||50;
   oEl.textContent=Math.round(scaled(parseFloat(gEl.value)||0));
   cStart.value=CAP.start; cWeeks.value=CAP.weeks.length;
-  capBody.innerHTML=CAP.weeks.map(function(wk,i){
-    var dev=Math.round((wk.g/normal-1)*100);
+  capBody.innerHTML=capGroups().map(function(g){
+    var rows=capRange(g), first=rows[0], k=rows.length, i=g.i0;
+    var games=rows.reduce(function(t,r){ return t+(+r.g||0); },0);
+    var anySet=rows.some(function(r){ return r.set!=null&&r.set!==""; });
+    var set=anySet?rows.reduce(function(t,r){ return t+(r.set!=null&&r.set!==""?+r.set||0:0); },0):null;
+    var locked=anySet&&rows.every(function(r){ return r.set==null||r.set===""||r.locked; });
+    var note=rows.map(function(r){ return r.note; }).filter(Boolean).join(" · ");
+    var dev=Math.round((games/(normal*k)-1)*100);
     var flag = dev<=-15 ? '<span class="pill gone">short</span>' : (dev>=15?'<span class="pill warn">heavy</span>':"");
-    return '<tr>'+
-      '<td><input class="capin lbl" data-i="'+i+'" data-k="w" value="'+esc(wk.w)+'"></td>'+
-      '<td class="sub" style="white-space:nowrap">'+weekDates(i)+'</td>'+
-      '<td class="num"><input class="capin g" type="number" min="0" max="120" step="1" data-i="'+i+'" data-k="g" value="'+wk.g+'"></td>'+
+    var lbl = g.fw!=null
+      ? '<span class="name" style="font-size:15px">'+g.fw+'</span>'+(k>1?'<span class="sub" style="display:block;font-size:11.5px;white-space:nowrap">'+k+' NBA weeks</span>':'')
+      : '<input class="capin lbl" data-i="'+i+'" data-n="1" data-k="w" value="'+esc(first.w)+'">';
+    var dates = g.fw!=null ? fmtMd(g.start)+" – "+fmtMd(g.end) : weekDates(i)+(CAP_FW?'<span style="font-size:11.5px"> · outside the fantasy season</span>':'');
+    var gcell = k>1
+      ? '<span title="'+rows.map(function(r){ return r.g; }).join(" + ")+'">'+games+'</span>'
+      : '<input class="capin g" type="number" min="0" max="120" step="1" data-i="'+i+'" data-n="1" data-k="g" value="'+first.g+'">';
+    var d=' data-i="'+i+'" data-n="'+k+'"';
+    return '<tr'+(k>1?' class="cap-merged"':'')+'>'+
+      '<td>'+lbl+'</td>'+
+      '<td class="sub" style="white-space:nowrap">'+dates+'</td>'+
+      '<td class="num">'+gcell+'</td>'+
       '<td class="num sub">'+(dev>0?"+":"")+dev+'%</td>'+
-      '<td class="num sub">'+scaled(wk.g).toFixed(1)+'</td>'+
-      '<td class="num"><input class="capin" type="number" min="0" max="99" step="1" data-i="'+i+'" data-k="set" value="'+(wk.set===null?"":wk.set)+'"></td>'+
-      '<td class="num"><input class="capin" type="checkbox" data-i="'+i+'" data-k="locked"'+(wk.locked?' checked':'')+(wk.set===null?' disabled title="Set a cap first"':'')+'></td>'+
-      '<td><div style="display:flex;gap:8px;align-items:center"><input class="capin note" data-i="'+i+'" data-k="note" value="'+esc(wk.note)+'">'+flag+'</div></td></tr>';
+      '<td class="num sub">'+scaled(games).toFixed(1)+'</td>'+
+      '<td class="num"><input class="capin" type="number" min="0" max="99" step="1"'+d+' data-k="set" value="'+(set===null?"":set)+'"></td>'+
+      '<td class="num"><input class="capin" type="checkbox"'+d+' data-k="locked"'+(locked?' checked':'')+(set===null?' disabled title="Set a cap first"':'')+'></td>'+
+      '<td><div style="display:flex;gap:8px;align-items:center"><input class="capin note"'+d+' data-k="note" value="'+esc(note)+'">'+flag+'</div></td></tr>';
   }).join("");
+  if(CAP_LOCKED) capLock(true);   /* re-rendered rows keep the read-only state */
 }
 capBody.addEventListener("input",function(e){
   var el=e.target.closest(".capin"); if(!el) return;
-  var wk=CAP.weeks[+el.dataset.i], k=el.dataset.k;
+  var i0=+el.dataset.i, n=+el.dataset.n||1, wk=CAP.weeks[i0], k=el.dataset.k, rest=CAP.weeks.slice(i0+1,i0+n);
   if(k==="g"){ wk.g=parseInt(el.value,10)||0; }
-  else if(k==="set"){ wk.set=el.value===""?null:(parseInt(el.value,10)||0); var lk=el.closest("tr").querySelector('[data-k="locked"]'); if(lk){ lk.disabled=wk.set===null; if(wk.set===null){ lk.checked=false; wk.locked=false; } } }
-  else if(k==="locked"){ wk.locked=!!el.checked; }
+  else if(k==="set"){
+    /* a merged week's cap sits on its first NBA week; the later ones add nothing */
+    wk.set=el.value===""?null:(parseInt(el.value,10)||0);
+    rest.forEach(function(r){ r.set=null; r.locked=false; });
+    var lk=el.closest("tr").querySelector('[data-k="locked"]');
+    if(lk){ lk.disabled=wk.set===null; if(wk.set===null){ lk.checked=false; wk.locked=false; } }
+  }
+  else if(k==="locked"){ wk.locked=!!el.checked; rest.forEach(function(r){ r.locked=!!el.checked; }); }
+  else if(k==="note"){ wk.note=el.value; rest.forEach(function(r){ r.note=""; }); }
   else { wk[k]=el.value; }
   capSave();
   if(k==="g"){ /* refresh the derived columns without losing focus */
@@ -3852,6 +3897,8 @@ capBody.addEventListener("input",function(e){
     row.children[3].textContent=(dev>0?"+":"")+dev+"%"; row.children[4].textContent=scaled(wk.g).toFixed(1);
   }
 });
+fetch("/api/ledger?games=weeks").then(function(r){ return r.ok?r.json():null; })
+  .then(function(d){ if(d&&d.weeks&&d.weeks.length){ CAP_FW=d.weeks; renderCap(); } }).catch(function(){});
 cStart.addEventListener("change",function(){ if(cStart.value){ var d=parseYmd(cStart.value); d.setDate(d.getDate()-((d.getDay()+6)%7)); CAP.start=ymd(d); capSave(); renderCap(); if(ymd(d)!==cStart.value){ cMsg.style.color="var(--muted)"; cMsg.textContent="Weeks run Monday to Sunday, so Week 1 was moved to Monday "+ymd(d)+"."; } } });
 cWeeks.addEventListener("change",function(){
   var n=Math.max(1,Math.min(30,parseInt(cWeeks.value,10)||CAP.weeks.length));

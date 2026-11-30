@@ -228,6 +228,15 @@ async function usageTable(req, res) {
 async function gamesLog(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   try {
+    // ?games=weeks: just the fantasy calendar (the Games Cap page groups its NBA-week rows by it)
+    if (req.query.games === "weeks") {
+      const meta = await supa.one("league_meta", "select=*&id=eq.current");
+      if (!meta) throw new Error("no_snapshot");
+      const wd = ledger.weekDates(meta), weeks = [];
+      for (let w = Number(meta.start_week) || 1; w <= (Number(meta.end_week) || 0); w++) if (wd[w]) weeks.push({ w: w, start: wd[w][0], end: wd[w][1] });
+      res.setHeader("Cache-Control", "public, s-maxage=300, stale-while-revalidate=600");
+      return res.status(200).json({ currentWeek: Number(meta.current_week) || 1, weeks: weeks });
+    }
     const d = await require("./_lib/games").season(supa);
     res.setHeader("Cache-Control", "public, s-maxage=300, stale-while-revalidate=600");
     return res.status(200).json(d);
