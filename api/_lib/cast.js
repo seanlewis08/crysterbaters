@@ -189,7 +189,7 @@ async function week(opts) {
   const notes = [];
 
   // lineups for the week; today's re-read from Yahoo when stale (people are watching)
-  let lines = await supa.select("lineup_days", "select=team_id,date,yahoo_key,player,nba,pos,status,espn_id,updated_at&date=gte." + range[0] + "&date=lte." + range[1] + "&order=date.asc&limit=5000");
+  let lines = await supa.selectAll("lineup_days", "select=team_id,date,yahoo_key,player,nba,pos,status,espn_id,updated_at&date=gte." + range[0] + "&date=lte." + range[1] + "&order=date.asc,team_id.asc,yahoo_key.asc");
   const newestOn = (d) => lines.filter((l) => l.date === d).reduce((m, l) => (l.updated_at > m ? l.updated_at : m), "");
   const newest = newestOn(today);
   const staleMs = o.live ? 5 * 60 * 1000 : 30 * 60 * 1000;
@@ -201,7 +201,7 @@ async function week(opts) {
   if (today >= range[0] && today <= range[1] && (todayStale || later.length)) {
     try {
       if (todayStale) await refreshToday(false, later); else await refreshDays(later);
-      lines = await supa.select("lineup_days", "select=team_id,date,yahoo_key,player,nba,pos,status,espn_id,updated_at&date=gte." + range[0] + "&date=lte." + range[1] + "&order=date.asc&limit=5000");
+      lines = await supa.selectAll("lineup_days", "select=team_id,date,yahoo_key,player,nba,pos,status,espn_id,updated_at&date=gte." + range[0] + "&date=lte." + range[1] + "&order=date.asc,team_id.asc,yahoo_key.asc");
     }
     catch (e) { notes.push("Lineups are as last stored (Yahoo: " + (e.message || e) + ")"); }
   }
@@ -250,7 +250,7 @@ async function week(opts) {
   const box = {};
   if (ids.length) {
     for (let i = 0; i < ids.length; i += 300) {
-      const rows = await supa.select("nba_box", "select=espn_id,date,played,min,pts,reb,ast,stl,blk,tpm,fgm,fga,ftm,fta,tov&date=gte." + range[0] + "&date=lte." + range[1] + "&espn_id=in.(" + ids.slice(i, i + 300).join(",") + ")");
+      const rows = await supa.selectAll("nba_box", "select=espn_id,date,played,min,pts,reb,ast,stl,blk,tpm,fgm,fga,ftm,fta,tov&date=gte." + range[0] + "&date=lte." + range[1] + "&espn_id=in.(" + ids.slice(i, i + 300).join(",") + ")&order=date.asc,espn_id.asc");
       rows.forEach((b) => { box[b.espn_id + "|" + b.date] = b; });
     }
   }
@@ -282,7 +282,7 @@ async function week(opts) {
       rows.forEach((r) => { proj[r.espn_id] = { p: r }; });
     }
     for (let i = 0; i < ids.length; i += 300) {
-      const rows = await supa.select("nba_box", "select=espn_id,played,min,pts,reb,ast,stl,blk,tpm,fgm,fga,ftm,fta,tov&played=eq.true&espn_id=in.(" + ids.slice(i, i + 300).join(",") + ")&limit=5000").catch(() => []);
+      const rows = await supa.selectAll("nba_box", "select=espn_id,played,min,pts,reb,ast,stl,blk,tpm,fgm,fga,ftm,fta,tov&played=eq.true&espn_id=in.(" + ids.slice(i, i + 300).join(",") + ")&order=date.asc,espn_id.asc").catch(() => []);
       rows.forEach((r) => { const q = proj[r.espn_id] = proj[r.espn_id] || {}; const s = q.s = q.s || { gp: 0, min: 0, pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, tpm: 0, fgm: 0, fga: 0, ftm: 0, fta: 0, tov: 0 }; s.gp++; ["min", "pts", "reb", "ast", "stl", "blk", "tpm", "fgm", "fga", "ftm", "fta", "tov"].forEach((k) => { s[k] += Number(r[k]) || 0; }); });
     }
   }

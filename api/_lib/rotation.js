@@ -144,16 +144,16 @@ async function sync(opts) {
   out.published = entries.length;
   // stored games; one computed before a column existed (starter_stint_min = 0) is pulled again
   let stored;
-  try { stored = await supa.select("rotation_games", "select=game_id,starter_stint_min&limit=10000"); }
-  catch (e) { stored = (await supa.select("rotation_games", "select=game_id&limit=10000")).map((r) => ({ game_id: r.game_id, starter_stint_min: 1 })); }
+  try { stored = await supa.selectAll("rotation_games", "select=game_id,starter_stint_min&order=game_id.asc,team.asc"); }
+  catch (e) { stored = (await supa.selectAll("rotation_games", "select=game_id&order=game_id.asc,team.asc")).map((r) => ({ game_id: r.game_id, starter_stint_min: 1 })); }
   const stale = new Set(stored.filter((r) => !(Number(r.starter_stint_min) > 0)).map((r) => r.game_id));
   // usage rows arrived later than rotation rows; a game stored without them is pulled again
   // and one stored before the rebound / on-court defense columns (schema §18) is pulled again too
   let usageHave = null, ext = true;
-  try { usageHave = new Set((await supa.select("usage_games", "select=game_id,dz&limit=10000")).filter((r) => r.dz).map((r) => r.game_id)); }
+  try { usageHave = new Set((await supa.selectAll("usage_games", "select=game_id,dz&order=game_id.asc,team.asc")).filter((r) => r.dz).map((r) => r.game_id)); }
   catch (e) {
     ext = false;
-    try { usageHave = new Set((await supa.select("usage_games", "select=game_id&limit=10000")).map((r) => r.game_id)); out.notes.push("defense columns missing (schema §18): rebounds and on-court defense wait for it"); }
+    try { usageHave = new Set((await supa.selectAll("usage_games", "select=game_id&order=game_id.asc,team.asc")).map((r) => r.game_id)); out.notes.push("defense columns missing (schema §18): rebounds and on-court defense wait for it"); }
     catch (e2) { out.notes.push("usage tables missing (run supabase/schema.sql): " + (e2.message || e2)); }
   }
   const have = new Set(stored.map((r) => r.game_id).filter((g) => !stale.has(g) && (!usageHave || usageHave.has(g))));

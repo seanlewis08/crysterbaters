@@ -38,6 +38,18 @@ async function rest(method, path, body, extra) {
 }
 
 const select = (table, query) => rest("GET", table + "?" + query, undefined, { Prefer: "count=none" });
+// PostgREST hands back at most 1000 rows whatever limit= says, so anything that can grow past that
+// (a two-week fantasy week of lineups, a season of games) is read a page at a time. The query needs
+// an order that pins every row, and no limit of its own.
+const selectAll = async (table, query) => {
+  const out = [];
+  for (let off = 0; off < 200000; off += 1000) {
+    const page = await select(table, query + "&limit=1000&offset=" + off);
+    out.push.apply(out, page || []);
+    if (!page || page.length < 1000) break;
+  }
+  return out;
+};
 const one = async (table, query) => { const rows = await select(table, query + "&limit=1"); return rows && rows[0] ? rows[0] : null; };
 const insert = (table, row) => rest("POST", table, row, { Prefer: "return=representation" });
 const upsert = (table, row, onConflict) =>
@@ -101,7 +113,7 @@ function pollIsOpen(p) {
 }
 
 module.exports = {
-  rest, select, one, insert, upsert, update, remove,
+  rest, select, selectAll, one, insert, upsert, update, remove,
   TEAMS, EXPANSION, teamById, nameFor,
   profileByDiscord, profileByTeam, profiles, isCommissioner,
   getPoll, getVotes, getMessage, pollIsOpen,

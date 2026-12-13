@@ -7621,7 +7621,7 @@ var Yahoo=(function(){
 
   /* the Yahoo-style meter: played so far, still to come for the lineup as set, against the week's cap */
   function meterHtml(d){
-    var ci=capInfo(d, d.league.week), played=d.games.active, left=sched?sched.left:null, proj=left==null?null:played+left;
+    var now=sched?(sched.now||0):0, ci=capInfo(d, d.league.week), played=d.games.active+now, left=sched?sched.left:null, proj=left==null?null:played+left;
     /* the bar IS the cap: full means you've used it; anything past the end shows as a red overrun */
     var scale=Math.max(ci.cap,1), pw=Math.min(100, played/scale*100), tw=left==null?0:Math.min(100-pw, left/scale*100);
     var overBy=proj==null?0:proj-ci.cap, cls=overBy>0?"over":(proj!=null&&ci.cap-proj<=1?"tight":"");
@@ -7630,7 +7630,7 @@ var Yahoo=(function(){
             :(overBy>0?'<b style="color:var(--red)">'+proj+' projected · '+overBy+' over the cap</b> — sit '+overBy+' starter'+(overBy>1?'s':'')+' on a game day'
                       :'<b style="color:var(--green)">'+proj+' projected</b> · '+(ci.cap-proj)+' under the cap'+(ci.cap-proj<=1?' · no room for a streamer':''));
     return '<div class="yh-meter '+cls+'">'+
-      '<div class="yh-mrow"><span><b>'+played+'</b> played</span><span class="yh-mcap">'+played+' / '+ci.cap+' games · '+capPill(ci)+'</span><span>'+right+'</span></div>'+
+      '<div class="yh-mrow"><span><b>'+played+'</b> played'+(now?' <span class="sub" title="Games under way or just finished tonight; they join the stored box scores overnight">· '+now+' tonight</span>':'')+'</span><span class="yh-mcap">'+played+' / '+ci.cap+' games · '+capPill(ci)+'</span><span>'+right+'</span></div>'+
       '<div class="yh-barrow"><div class="yh-bar"><i class="pl" style="width:'+pw.toFixed(1)+'%"></i><i class="tc" style="width:'+tw.toFixed(1)+'%"></i></div>'+(overBy>0?'<span class="yh-over">+'+overBy+' over</span>':'')+'</div>'+
       '<div class="yh-legend"><span><i class="pl"></i> played</span><span><i class="tc"></i> scheduled for the lineup as set</span><span class="yh-lend">full bar = cap of '+ci.cap+'</span></div>'+
       '<div class="yh-mfoot">'+foot+(d.games.bench?' <span class="sub">· bench and IL played '+d.games.bench+' that don’t count</span>':'')+'</div>'+staleNote(d,ci)+'</div>';
@@ -7649,6 +7649,7 @@ var Yahoo=(function(){
     var tabs='<button class="yh-dtab'+(view.day?'':' on')+'" data-yhday="">Week</button>';
     days.forEach(function(x){
       var past=x<today, isToday=x===today, dd=byDate[x], done=dd?dd.active:null, toCome=sched?sched.perDay[x]:null;
+      if(isToday&&sched&&sched.now) done=(done||0)+sched.now;
       var n=past?(done==null?'·':done):(isToday?(done||0)+'+'+(toCome==null?'…':toCome):(toCome==null?'…':toCome));
       tabs+='<button class="yh-dtab'+(view.day===x?' on':'')+(past?' past':'')+(isToday?' today':'')+'" data-yhday="'+x+'" title="'+(past?'games that counted':(isToday?'played so far + still to come':'starters with a game, lineup as set'))+'">'+dayLabel(x)+'<span class="yh-dn">'+n+'</span></button>';
     });
@@ -7672,7 +7673,7 @@ var Yahoo=(function(){
   function weekTable(d, showKeepers){
     var rows=bySlot(d.players).map(function(p){
       var bench=BENCH.test(p.pos||""), left=sched?(sched.leftBy[p.name]||0):null;
-      return '<tr'+(bench?' style="color:var(--dim)"':'')+'><td class="num sub">'+esc(p.pos||"")+'</td><td class="name" style="font-size:15px">'+esc(p.name||"")+status(p)+'</td><td class="mgr">'+esc(p.team||"")+'</td><td class="num">'+p.gp+'</td>'+
+      return '<tr'+(bench?' style="color:var(--dim)"':'')+'><td class="num sub">'+esc(p.pos||"")+'</td><td class="name" style="font-size:15px">'+esc(p.name||"")+status(p)+'</td><td class="mgr">'+esc(p.team||"")+'</td><td class="num">'+(p.gp+(!bench&&sched&&sched.nowBy&&sched.nowBy[p.name]||0))+'</td>'+
         '<td class="num'+(left?'':' sub')+'">'+(bench?'–':(left==null?'…':left))+'</td>'+statCells(p.name)+'</tr>';
     }).join("");
     return '<div class="tablewrap yh-tw" style="border:0;border-radius:0"><table><thead><tr><th class="num">Slot</th><th>Player</th><th>NBA</th><th class="num" title="Games played this week in an active slot">GP</th><th class="num" title="Games still scheduled while in an active slot">Left</th>'+statHead()+'</tr></thead><tbody>'+rows+'</tbody></table></div>'+
@@ -7686,13 +7687,13 @@ var Yahoo=(function(){
       var bench=BENCH.test(p.pos||""), gs=gamesOn(day,p.team), g=gs[0], cell;
       if(p.gp) cell='<span class="pill ok">played</span>';
       else if(!g) cell='<span class="sub">no game</span>';
-      else if(g.final) cell='<span class="sub">DNP</span>';
+      else if(g.final){ var ns=day===today?nowState(p,day):"dnp"; cell=ns==="played"?'<span class="pill ok">played</span>':(ns==="final"?'<span class="sub">final</span>':'<span class="sub">DNP</span>'); }
       else if(g.started) cell='<span class="pill warn">in progress</span>';
       else cell='<span class="pill '+(bench?'q':'ok')+'">'+(g.home?'vs ':'@ ')+esc(g.opp)+'</span>';
       if(!sched&&!p.gp&&!past) cell='<span class="sub">…</span>';
       return '<tr'+(bench?' style="color:var(--dim)"':'')+'><td class="num sub">'+esc(p.pos||"")+'</td><td class="name" style="font-size:15px">'+esc(p.name||"")+status(p)+'</td><td class="mgr">'+esc(p.team||"")+'</td><td>'+cell+'</td>'+statCells(p.name)+'</tr>';
     }).join("");
-    var n=ps.filter(function(p){ return !BENCH.test(p.pos||""); }), act=n.reduce(function(a,p){ return a+(p.gp||0); },0), toCome=sched?(sched.perDay[day]||0):null;
+    var n=ps.filter(function(p){ return !BENCH.test(p.pos||""); }), act=n.reduce(function(a,p){ return a+(p.gp||0); },0)+(day===today&&sched?(sched.now||0):0), toCome=sched?(sched.perDay[day]||0):null;
     var lbl=parseYmd(day).toLocaleDateString(undefined,{weekday:"short",month:"numeric",day:"numeric"});
     return '<div class="yh-daysum">'+(past?'<b>'+act+'</b> game'+(act===1?'':'s')+' counted from the lineup Yahoo had for '+esc(lbl):'<b>'+act+'</b> played · <b>'+(toCome==null?'…':toCome)+'</b> scheduled · the lineup Yahoo holds for '+esc(lbl)+(dd&&dd.players&&dd.players.length?'':' (fallback: today’s lineup)'))+'</div>'+
       '<div class="tablewrap yh-tw" style="border:0;border-radius:0"><table><thead><tr><th class="num">Slot</th><th>Player</th><th>NBA</th><th>Game</th>'+statHead()+'</tr></thead><tbody>'+rows+'</tbody></table></div>';
@@ -7812,6 +7813,29 @@ var Yahoo=(function(){
   function capAligned(d){
     try{ var a=parseYmd(CAP.start), b=parseYmd(d.league.start); var diff=(b-a)/86400000; return diff>=0&&diff<7; }catch(e){ return false; }
   }
+  /* Tonight's games that have tipped off but aren't in the box scores we hold yet: without these a starter
+     whose game is under way is neither "played" (no line stored) nor "scheduled" (it has started), and the
+     week's count runs short until the night is over. In progress counts, as on the Scoreboard; a finished
+     game counts when tonight's live line says he played. */
+  function tonight(d, days){
+    if(!sched) return;
+    var td=etToday(), byDate={}; (d.days||[]).forEach(function(x){ byDate[x.date]=x; });
+    sched.now=0; sched.nowBy={};
+    if(days.indexOf(td)<0) return;
+    var x=byDate[td], ps=x&&x.players&&x.players.length?x.players:d.players;
+    ps.forEach(function(p){
+      if(BENCH.test(p.pos||"")||p.gp) return;
+      var st=nowState(p, td); if(st==="live"||st==="played"){ sched.now++; sched.nowBy[p.name]=1; }
+    });
+  }
+  /* a player's game today: "pre", "live" (under way), "played" / "dnp" (over, from tonight's line), "final" (over, no line to say), or "" (no game) */
+  function nowState(p, day){
+    var g=gamesOn(day,p.team)[0]; if(!g) return "";
+    if(!g.started) return "pre";
+    var l=sched&&sched.lines&&p.espn?sched.lines[p.espn]:null;
+    if(!g.final) return "live";   /* as the Scoreboard counts it: under way counts until the final line says otherwise */
+    return l?(l.played?"played":"dnp"):"final";
+  }
   function schedule(d){
     if(!d.players.length) return;
     var r=weekRange(d), token=r[0]+"|"+d.team.key;
@@ -7844,8 +7868,13 @@ var Yahoo=(function(){
           });
           perDay[day]=n; left+=n;
         });
-        sched={byTeam:byTeam, perDay:perDay, left:left, leftBy:leftBy, token:token};
+        sched={byTeam:byTeam, perDay:perDay, left:left, leftBy:leftBy, token:token, now:0, nowBy:{}, lines:null};
+        tonight(d, days);
         repaint();
+        /* who has actually played tonight comes with the Scoreboard's live lines; count again when they land */
+        var td=etToday();
+        if(days.indexOf(td)>=0&&window.Scoreboard&&Scoreboard.capStatus&&(byDate[td]||{players:d.players}).players.some(function(p){ return !BENCH.test(p.pos||"")&&gamesOn(td,p.team).some(function(g){ return g.started; }); }))
+          Scoreboard.capStatus().then(function(){ if(data!==d||!sched||sched.token!==token) return; var W=Scoreboard.data&&Scoreboard.data(); if(W&&W.today===td&&W.live){ sched.lines=W.live; tonight(d, days); repaint(); } }).catch(function(){});
       }).catch(function(e){ if(data!==d) return; var el=$(hostId)&&$(hostId).querySelector(".yh-mfoot"); if(el) el.innerHTML='Couldn’t read the NBA schedule ('+esc(e&&e.message||"no answer")+'); games still to come are unknown for now.'; });
   }
   return {onView:onView, onTeam:onTeam, teamFor:siteTeamFor, capTable:function(){ return CAP; }};
@@ -7882,11 +7911,13 @@ var Rotations=(function(){
     var headers={apikey:SB.anon,Accept:"application/json"};
     return fetch(SB.url+"/rest/v1/"+path,{headers:headers}).then(function(r){ if(!r.ok) return r.text().then(function(t){ throw new Error("Supabase answered "+r.status+(t?": "+t.slice(0,120):"")); }); return r.json(); });
   }
+  /* PostgREST hands back at most 1000 rows whatever limit= says: read a page at a time */
+  function restAll(path){ var out=[]; function page(off){ return rest(path+"&limit=1000&offset="+off).then(function(rows){ out=out.concat(rows||[]); return rows&&rows.length===1000&&off<60000?page(off+1000):out; }); } return page(0); }
   var GCOLS="game_id,team,opp,home,date,pts,opp_pts,close,players_used,ninth_min,bench_min,starter_share,max_min,max_who,min_starters,low_starter_min,all_five_min,starter_stints,starter_stint_min,lineups,by_starters";
   function loadGames(){
     /* a column the schema hasn't been given yet (42703) is dropped from the read, so the page still works */
     var cols=GCOLS;
-    function read(){ return rest("rotation_games?select="+cols+"&order=date.desc,game_id.desc&limit=6000").catch(function(e){ var m=/column rotation_games\.(\w+) does not exist/.exec(e.message||""); if(m&&cols.indexOf(m[1])>=0){ cols=cols.split(",").filter(function(c){return c!==m[1];}).join(","); return read(); } throw e; }); }
+    function read(){ return restAll("rotation_games?select="+cols+"&order=date.desc,game_id.desc,team.asc").catch(function(e){ var m=/column rotation_games\.(\w+) does not exist/.exec(e.message||""); if(m&&cols.indexOf(m[1])>=0){ cols=cols.split(",").filter(function(c){return c!==m[1];}).join(","); return read(); } throw e; }); }
     return read().then(function(rows){
       games=rows.map(function(r){ ["pts","opp_pts","players_used","ninth_min","bench_min","starter_share","max_min","min_starters","low_starter_min","all_five_min","starter_stints","starter_stint_min","lineups"].forEach(function(k){ r[k]=Number(r[k]); }); return r; });
       loaded=true; loadErr="";
@@ -8169,11 +8200,12 @@ var Usage=(function(){
   function rest(path){
     return fetch(SB.url+"/rest/v1/"+path,{headers:{apikey:SB.anon,Accept:"application/json"}}).then(function(r){ if(!r.ok) return r.text().then(function(t){ throw new Error("Supabase answered "+r.status+(t?": "+t.slice(0,120):"")); }); return r.json(); });
   }
+  function restAll(path){ var out=[]; function page(off){ return rest(path+"&limit=1000&offset="+off).then(function(rows){ out=out.concat(rows||[]); return rows&&rows.length===1000&&off<60000?page(off+1000):out; }); } return page(0); }
   function num(r,keys){ keys.forEach(function(k){ r[k]=Number(r[k])||0; }); return r; }
   var PCOLS="game_id,date,team,opp,player_id,name,starter,min,fga,fta,tov,pts,ast,fgm,fg3a,fg3m,ast_fg,q,pt,zone,z14";
   var PNUM=["min","fga","fta","tov","pts","ast","fgm","fg3a","fg3m","ast_fg"];
   function loadGames(){
-    return rest("usage_games?select=game_id,team,opp,home,date,min,poss,fga,fta,tov,q,pt,zone&order=date.desc,game_id.desc&limit=6000").then(function(rows){
+    return restAll("usage_games?select=game_id,team,opp,home,date,min,poss,fga,fta,tov,q,pt,zone&order=date.desc,game_id.desc,team.asc").then(function(rows){
       games=rows.map(function(r){ return num(r,["min","poss","fga","fta","tov"]); }); loaded=true; loadErr="";
     }).catch(function(e){ loaded=true; loadErr=e.message||"couldn't read"; if(!games) games=[]; });
   }
@@ -8192,7 +8224,7 @@ var Usage=(function(){
   function isLive(){ return /crysterbaters\.(vercel\.app|com)$|^(localhost|127\.0\.0\.1)$/.test(location.hostname)||!!window.CB_FORCE_LIVE; }
   function loadTeam(tri){
     var t=teams[tri]=teams[tri]||{}; if(t.rows||t.loading) return; t.loading=true; t.err="";
-    rest("usage_players?select="+PCOLS+"&team=eq."+encodeURIComponent(tri)+"&order=date.desc&limit=4000").then(function(rows){ t.rows=rows.map(function(r){ return num(r,PNUM); }); t.loading=false; paint(); })
+    restAll("usage_players?select="+PCOLS+"&team=eq."+encodeURIComponent(tri)+"&order=date.desc,game_id.desc,player_id.asc").then(function(rows){ t.rows=rows.map(function(r){ return num(r,PNUM); }); t.loading=false; paint(); })
       .catch(function(e){ t.loading=false; t.err=e.message; t.rows=[]; paint(); });
   }
   function myTeamId(){ var p=window.Polls&&Polls.profile?Polls.profile():null; return p&&p.team_id?p.team_id:""; }
